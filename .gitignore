@@ -1,0 +1,21 @@
+# virtual environments
+.venv/
+.uv-cache/
+.uv-python/
+venv/
+env/
+
+# python caches
+__pycache__/
+*.py[cod]
+
+# real experiment assets that are easy to regenerate
+runs/*/checkpoint.pt
+runs/smoke/
+*.tmp
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

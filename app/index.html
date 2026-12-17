@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web 1440x900">
+  <meta name="color-scheme" content="dark">
+  <title>训练舱 · 从零训练一个大模型</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#data" aria-label="训练舱首页">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="brand-name">训练舱</span>
+      <span class="brand-tag">LLM TRAINING LAB</span>
+    </a>
+    <nav class="top-progress" aria-label="课程进度">
+      <button type="button" class="stage-tab" data-goto="data"><span>01</span> 数据</button>
+      <button type="button" class="stage-tab" data-goto="model"><span>02</span> 结构</button>
+      <button type="button" class="stage-tab" data-goto="train"><span>03</span> 训练</button>
+      <button type="button" class="stage-tab" data-goto="sample"><span>04</span> 生成</button>
+      <button type="button" class="stage-tab" data-goto="scale"><span>05</span> 放大</button>
+    </nav>
+    <div class="machine-chip" id="machineChip"><span class="pulse-dot"></span><span id="machineChipText">本机 M3 Ultra · MPS 就绪</span></div>
+  </header>
+
+  <div class="workspace">
+    <aside class="rail">
+      <p class="rail-kicker">5 LESSONS · 5 课</p>
+      <nav aria-label="课程目录">
+        <ol class="lesson-list" id="lessonList">
+          <li><button type="button" class="lesson-link" data-goto="data"><span class="lesson-num">01</span><span class="lesson-name">文字变成编号</span></button></li>
+          <li><button type="button" class="lesson-link" data-goto="model"><span class="lesson-num">02</span><span class="lesson-name">给模型一副大脑</span></button></li>
+          <li><button type="button" class="lesson-link" data-goto="train"><span class="lesson-num">03</span><span class="lesson-name">让损失往下走</span></button></li>
+          <li><button type="button" class="lesson-link" data-goto="sample"><span class="lesson-num">04</span><span class="lesson-name">让它开口写字</span></button></li>
+          <li><button type="button" class="lesson-link" data-goto="scale"><span class="lesson-num">05</span><span class="lesson-name">把同一套放大</span></button></li>
+        </ol>
+      </nav>
+      <div class="rail-quote">
+                <p>先让它猜，<br>再让它猜得更好。</p>
+        <small>训练只发生在一个循环里。</small>
+      </div>
+      <div class="rail-specs">
+        <div><span>MODEL</span><strong>MiniGPT</strong></div>
+        <div><span>PARAMS</span><strong>1,816,896</strong></div>
+        <div><span>CONTEXT</span><strong>128 tokens</strong></div>
+      </div>
+    </aside>
+
+    <main id="main">
+      <noscript><p class="panel">这个实验台需要启用 JavaScript 才能展示交互式课程。</p></noscript>
+
+      <!-- 01 DATA -->
+      <section class="lesson" data-lesson="data" aria-labelledby="h-data">
+        <header class="lesson-head">
+          <p class="eyebrow">LESSON 01 · 数据与分词</p>
+          <h1 id="h-data">先让模型<span class="accent">猜下一个字</span></h1>
+          <p class="lede">大模型不是从「语法规则」开始的。它只做一道填空题：看前文，预测下一个 token。答案就藏在原文里，不需要人工标注。</p>
+        </header>
+
+        <div class="data-layout">
+          <div class="corpus-block">
+            <p class="mini-label">LIVE DATASET · TINY SHAKESPEARE</p>
+            <div class="corpus-number">1,115,<wbr>394</div>
+            <p class="corpus-caption">个字符，来自莎士比亚的公开戏剧文本。你此刻看到的不是模拟数据，而是模型要读的原文。</p>
+            <dl class="stat-list">
+              <div><dt>不同字符</dt><dd>65</dd></div>
+              <div><dt>训练 / 验证</dt><dd>90% / 10%</dd></div>
+              <div><dt>可切滑窗</dt><dd>约 100 万条</dd></div>
+            </dl>
+            <p class="corpus-source">来路：Tiny Shakespeare，约 1.1 MB；训练集与验证集按 9:1 切开，验证集从不参与梯度更新。</p>
+          </div>
+
+          <div class="panel token-panel">
+            <div class="panel-top"><span class="panel-tag">从语料中切出的 13 个字符</span><span class="panel-index" id="sampleIndex">01 / 03</span></div>
+            <pre class="sample-raw" id="contextRaw" aria-live="polite"></pre>
+            <div class="token-caption"><span><b class="x-key">输入 x</b> · 12 个字符的编号</span><span><b class="y-key">正确答案 y</b> · 各自的下一个字符</span></div>
+            <div class="token-scroll">
+              <div class="token-row" id="inputTokens" aria-label="输入 token 列表"></div>
+              <div class="token-row" id="targetTokens" aria-label="目标 token 列表"></div>
+            </div>
+            <div class="panel-bottom">
+              <button type="button" class="btn ghost" id="nextSample">换一条训练样本 <span aria-hidden="true">→</span></button>
+              <p>把目标行对齐着读：输入每往右走一格，它就该猜出对应的那个字符。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="formula-ribbon">
+          <span class="ribbon-label">训练目标</span>
+          <code>Loss = −log P(y | x)</code>
+          <span class="ribbon-note">随机乱猜：−ln(1 / 65) = ln 65 ≈ 4.174</span>
+        </div>
+        <div class="callout"><span class="callout-key">关键直觉</span><p>交叉熵只关心一件事：<strong>正确字符分到的概率够不够高</strong>。它不管别的位置写了什么，也不直接检查语法。</p></div>
+        <footer class="lesson-foot"><span class="foot-hint">点左侧目录，可随时切换到任何一课。</span><button type="button" class="btn primary" data-goto="model">给模型装一副大脑 <span aria-hidden="true">→</span></button></footer>
+      </section>
+
+      <!-- 02 MODEL -->
+      <section class="lesson" data-lesson="model" aria-labelledby="h-model" hidden>
+        <header class="lesson-head">
+          <p class="eyebrow">LESSON 02 · 模型结构</p>
+          <h1 id="h-model">给模型一副<span class="accent">能调参数的大脑</span></h1>
+          <p class="lede">MiniGPT 是一个只有解码器的 Transformer：每个字符先变成向量，经过 4 个 Transformer 块，最后给 65 个字符各打一个分数。全部可调的数字，就是参数。</p>
+        </header>
+
+        <div class="arch-layout">
+          <div class="panel arch-panel">
+            <div class="panel-top"><span class="panel-tag">FORWARD PASS → 一次前向</span><span class="panel-index">0.3 秒内读懂</span></div>
+            <ol class="arch-flow">
+              <li class="arch-node"><span class="node-index">01</span><div><h3>字符编号</h3><p>把 <code>ROMEO:</code> 这样的字符串换成整数 id。</p></div><span class="node-shape">[12]</span></li>
+              <li class="arch-node"><span class="node-index">02</span><div><h3>嵌入 + 位置</h3><p>查表得到每个字符的 192 维向量，再加上它所在位置的向量。</p></div><span class="node-shape">[12, 192]</span></li>
+              <li class="arch-node"><span class="node-index">03</span><div><h3>4 × Transformer 块</h3><p>自注意力让每个位置汇总前文；MLP 再逐位置加工。这就是「学习上下文」发生的地方。</p></div><span class="node-shape">[12, 192]</span></li>
+              <li class="arch-node"><span class="node-index">04</span><div><h3>线性层 + Softmax</h3><p>每个位置得到 65 个 logits，再变成 65 个概率。所有位置一起被「打分」。</p></div><span class="node-shape">[12, 65]</span></li>
+            </ol>
+            <div class="arch-note">训练时，整句话的 12 个预测位置并行计算；推理时，才一个字符一个字符往下续写。</div>
+          </div>
+
+          <div class="panel mask-panel">
+            <div class="panel-top"><span class="panel-tag">CAUSAL ATTENTION · 因果遮罩</span><span class="panel-index">点一行试试</span></div>
+            <h3>不许偷看后面的字</h3>
+            <p class="mask-copy">第 <em>i</em> 个位置只能关注第 1 到第 <em>i</em> 个位置。要是能看见右边的答案，训练就作弊了。</p>
+            <div class="mask-grid" id="maskGrid" role="group" aria-label="因果注意力遮罩，点击任意一行查看视野"></div>
+            <div class="mask-readout"><span id="maskReadout">第 4 个位置能看到 1–4。</span><span class="mask-legend"><i class="dot-open"></i>可关注 <i class="dot-shut"></i>遮住</span></div>
+            <p class="mask-hint">点击任意一行：亮色格是它能看到的位置。</p>
+          </div>
+        </div>
+
+        <div class="model-stats">
+          <div><span>可训练参数</span><strong>1,816,896</strong></div>
+          <div><span>每个 token 的向量</span><strong>192 维</strong></div>
+          <div><span>Transformer</span><strong>4 层 × 4 头</strong></div>
+          <div><span>一次最多回看</span><strong>128 tokens</strong></div>
+        </div>
+        <div class="callout"><span class="callout-key">为什么有效</span><p>注意力靠相似度，一步一步决定「前文的哪些字对我有用」。层数越深，模型越能组合出更高层的模式；但每层做的基本计算，和这个实验室里一模一样。</p></div>
+        <footer class="lesson-foot"><button type="button" class="btn ghost" data-goto="data"><span aria-hidden="true">←</span> 上一课</button><button type="button" class="btn primary" data-goto="train">开始真实训练 <span aria-hidden="true">→</span></button></footer>
+      </section>
+
+      <!-- 03 TRAIN -->
+      <section class="lesson" data-lesson="train" aria-labelledby="h-train" hidden>
+        <header class="lesson-head">
+          <p class="eyebrow">LESSON 03 · 训练循环</p>
+          <h1 id="h-train">让<span class="accent">损失</span>一路往下走</h1>
+          <p class="lede">每一步只做五件事，然后重复 1,400 次。模型不背下这篇文章，它只是一次次认出规律，把下一次预测的损失压低。</p>
+        </header>
+
+        <div class="panel train-console" id="trainConsole">
+          <div class="train-readout">
+            <div class="readout-head"><span class="panel-tag">TRAIN LOSS · 训练损失</span><span class="status-pill" id="statusPill" data-state="idle">未开始</span></div>
+            <div class="loss-big" id="lossValue" aria-live="polite">4.174</div>
+            <p class="loss-note" id="lossNote">这是随机猜 65 个字符的损失。</p>
+            <div class="train-meta">
+              <div><span>STEP</span><strong><span id="stepValue">0</span><em> / 1,400</em></strong></div>
+              <div><span>VAL LOSS</span><strong id="valValue">—</strong></div>
+              <div><span>已用时间</span><strong id="timeValue">00:00</strong></div>
+              <div><span>算过的 tokens</span><strong id="tokensValue">0</strong></div>
+            </div>
+            <div class="progress-rail" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+            <div class="readout-foot"><span>目标函数</span><code>−log P(y | x)</code></div>
+          </div>
+          <div class="chart-pane">
+            <div class="chart-top">
+              <div><span class="panel-tag">LEARNING CURVE · 学习曲线</span><h3>损失正在下降吗？</h3></div>
+              <div class="chart-legend"><span><i class="lg train"></i>训练</span><span><i class="lg val"></i>验证</span><span><i class="lg base"></i>随机猜</span></div>
+            </div>
+            <div class="chart-wrap"><canvas id="lossChart" role="img" aria-label="训练过程中训练损失与验证损失的曲线"></canvas><div class="chart-hint" id="chartHint">按下面按钮，曲线会从左往右长出来。</div></div>
+            <p class="chart-note">训练损失取滑动平均；验证损失在这 10% 未参与训练的文本上估计。</p>
+          </div>
+          <div class="train-controls">
+            <div class="control-copy"><strong id="trainHeadline">准备好就按下去。</strong><span id="trainSubline">真实的前向、反向传播和参数更新会在这台 Mac 上发生。</span></div>
+            <button type="button" class="btn primary big" id="startBtn">开始 1,400 步训练</button>
+            <button type="button" class="btn primary big" id="postTrainBtn" hidden>看看它写了什么 →</button>
+          </div>
+        </div>
+
+        <ol class="loop-strip" aria-label="训练循环的五个动作">
+          <li><span class="loop-num">01</span><strong>采样</strong><p>随机切 32 段文本，每段 128 个字符。</p></li>
+          <li><span class="loop-num">02</span><strong>前向</strong><p>模型对每个位置预测下一个字符。</p></li>
+          <li><span class="loop-num">03</span><strong>算损失</strong><p>−ln(正确答案获得的概率)。</p></li>
+          <li><span class="loop-num">04</span><strong>反向传播</strong><p>autograd 求每个参数的梯度。</p></li>
+          <li><span class="loop-num">05</span><strong>更新参数</strong><p>AdamW 让下一次猜得更准一点。</p></li>
+        </ol>
+        <details class="detail-box"><summary>这一步背后的公式，到底是什么？</summary><div><p>对每个位置，正确答案 <code>y</code> 分到的概率是 <code>p</code>，损失就是 <code>−ln p</code>。如果 65 个字符等概率，<code>p = 1/65</code>，损失是 <code>4.174</code>；如果模型给正确答案 90% 的概率，损失就只剩 <code>0.105</code>。</p><p>反向传播用链式法则，从损失出发算出「把每个参数往哪边挪一点，损失会降多少」。优化器按这个方向更新：<code>θ ← θ − η ∇L</code>。η 是学习率，先热身 100 步，再按余弦曲线慢慢变小。</p></div></details>
+        <footer class="lesson-foot"><button type="button" class="btn ghost" data-goto="model"><span aria-hidden="true">←</span> 上一课</button><button type="button" class="btn ghost" data-goto="sample">训练后：让它写一段 <span aria-hidden="true">→</span></button></footer>
+      </section>
+
+      <!-- 04 SAMPLE -->
+      <section class="lesson" data-lesson="sample" aria-labelledby="h-sample" hidden>
+        <header class="lesson-head">
+          <p class="eyebrow">LESSON 04 · 推理采样</p>
+          <h1 id="h-sample">它学会了什么？<span class="accent">让它写给你看</span></h1>
+          <p class="lede">训练结束后，把权重冻结。给一个开头，模型每次在 65 个字符上产出概率；按温度把概率变尖，再用 top-k 截掉长尾，抽出一个字符，接回前文，重复 320 次。</p>
+        </header>
+
+        <div class="sample-toolbar"><span class="panel-tag">SAME PROMPT · 同一个开头，训练前后各写一次</span><div class="sample-tabs" id="sampleTabs" role="tablist" aria-label="选择开头"></div></div>
+        <div class="sample-grid">
+          <article class="sample-card before">
+            <header><span class="paper-label">训练前</span><span class="paper-meta">step 0 · 随机参数 · loss 4.19</span></header>
+            <pre id="sampleBefore">还没有开始训练。先到第 3 课按下「开始训练」。</pre>
+            <footer>基本是在 65 个字符里乱猜。</footer>
+          </article>
+          <article class="sample-card after">
+            <header><span class="paper-label">训练后</span><span class="paper-meta" id="afterMeta">step 1,400 · 同一个权重</span></header>
+            <pre id="sampleAfter">完成训练后，这里会出现它写的续篇。</pre>
+            <footer>同一个开头、同一个随机种子；只换了模型参数。</footer>
+          </article>
+        </div>
+
+        <div class="sample-metrics">
+          <div><span>验证损失</span><strong><span id="beforeLoss">4.19</span> <i>→</i> <span class="lime" id="afterLoss">—</span></strong></div>
+          <div><span>困惑度 = e<sup>loss</sup></span><strong><span id="beforePpl">65.9</span> <i>→</i> <span class="lime" id="afterPpl">—</span></strong></div>
+          <div><span>训练步数</span><strong>1,400</strong></div>
+          <div><span>采样设置</span><strong>温度 0.8 · top-k 40</strong></div>
+        </div>
+
+        <div class="decoder-loop"><span class="panel-tag">DECODING LOOP · 一次只走一步</span><div><span>输入前文</span><b>→</b><span>65 个概率</span><b>→</b><span>按概率抽 1 个字符</span><b>→</b><span>接回前文，再重复</span></div></div>
+        <div class="callout"><span class="callout-key">别误会</span><p>它学到的只是字符与字符之间的统计规律，不是莎士比亚的「思想」。<strong>但它用的目标函数、模型骨架和更新方法，与今天的大模型是同一套。</strong></p></div>
+        <footer class="lesson-foot"><button type="button" class="btn ghost" data-goto="train"><span aria-hidden="true">←</span> 上一课</button><button type="button" class="btn primary" data-goto="scale">从 180 万放大到 70 亿 <span aria-hidden="true">→</span></button></footer>
+      </section>
+
+      <!-- 05 SCALE -->
+      <section class="lesson" data-lesson="scale" aria-labelledby="h-scale" hidden>
+        <header class="lesson-head">
+          <p class="eyebrow">LESSON 05 · 放大配方</p>
+          <h1 id="h-scale">同一套循环，<span class="accent">放大一百万倍</span></h1>
+          <p class="lede">从 180 万参数到 70 亿参数，并不是换了一种魔法。训练目标没变；变的是规模、数据、算力、系统，以及预训练之后的一整套后训练。</p>
+        </header>
+
+        <div class="scale-layout">
+          <div class="panel scale-panel">
+            <div class="panel-top"><span class="panel-tag">SIZE MATTERS · 规模账单</span><span class="panel-index">以 7B / 2T 为例</span></div>
+            <table class="scale-table">
+              <thead><tr><th scope="col"></th><th scope="col">本机实验</th><th scope="col">7B 级 LLM</th><th scope="col">倍数</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">参数量</th><td>1.82 M</td><td>7 B</td><td>约 3,840×</td></tr>
+                <tr><th scope="row">训练 tokens</th><td>5.73 M</td><td>2 T</td><td>约 350,000×</td></tr>
+                <tr><th scope="row">词表</th><td>65 个字符</td><td>约 10 万 BPE</td><td>字符→子词</td></tr>
+                <tr><th scope="row">上下文</th><td>128</td><td>8K – 128K</td><td>约 64× – 1000×</td></tr>
+                <tr><th scope="row">算力</th><td>1 台 Mac</td><td>GPU / TPU 集群</td><td>并行训练</td></tr>
+                <tr><th scope="row">训练时长</th><td>几分钟</td><td>数周 — 数月</td><td>另加后训练</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="scale-copy">
+            <p class="mini-label">WHAT STAYS THE SAME</p>
+            <h2>不变的是目标</h2>
+            <ul class="same-list"><li><span>01</span>下一个 token 预测</li><li><span>02</span>交叉熵损失</li><li><span>03</span>反向传播 + AdamW 系优化器</li><li><span>04</span>自回归的生成方式</li></ul>
+            <p class="scale-para">大模型会换用更深的网络、旋转位置编码、RMSNorm、SwiGLU、更小的数据精度、以及把参数分散到很多张卡上的并行策略。但它们仍然在算同一道填空题。</p>
+            <div class="scale-quote">注意力在长文里「该看谁」，<br>最终还是在帮下一个 token 拿高分。</div>
+          </div>
+        </div>
+
+        <div class="pipeline" aria-label="大模型训练的三个阶段">
+          <div class="pipeline-step"><span class="pipe-num">01</span><div><strong>预训练</strong><p>海量网页、书籍、代码 → 预测下一个 token → 基座模型（Base）</p></div></div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipeline-step"><span class="pipe-num">02</span><div><strong>指令微调 SFT</strong><p>高质量指令与回答 → 学会遵循格式与指令</p></div></div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipeline-step"><span class="pipe-num">03</span><div><strong>偏好对齐</strong><p>比较哪个回答更好（DPO / RLHF）→ 更有用、更稳；推理模型还会用可验证奖励做强化学习。</p></div></div>
+        </div>
+
+        <div class="panel calc-panel">
+          <div class="calc-head"><span class="panel-tag">TRAINING COMPUTE · 算力粗估</span><h3>按一下：<code>C ≈ 6 × N × D</code></h3></div>
+          <div class="calc-form">
+            <label>参数量 N <span class="unit"><input id="calcN" type="number" min="0.01" step="1" value="7" inputmode="decimal"> B</span></label>
+            <span class="calc-op" aria-hidden="true">×</span>
+            <label>训练 token 数 D <span class="unit"><input id="calcD" type="number" min="0.01" step="0.5" value="2" inputmode="decimal"> T</span></label>
+            <span class="calc-op" aria-hidden="true">=</span>
+            <output id="calcOut" class="calc-out" aria-live="polite">84 ZFLOPs</output>
+          </div>
+          <p class="calc-note">N × 10<sup>9</sup> 个参数、D × 10<sup>12</sup> 个 token，粗估总浮点运算量。7 × 2 的例子：约 8.4 × 10<sup>22</sup> FLOPs = 84 ZFLOPs。未计显存、通信与重复训练的开销。</p>
+        </div>
+
+        <div class="exit-ticket">
+          <span class="panel-tag">EXIT TICKET · 离开前，试着用自己的话回答</span>
+          <ol><li>为什么「下一个 token 的答案」可以免费地从文本里拿到？</li><li>一次反向传播，到底改变了模型里的什么数字？</li><li>为什么把模型变大之后，还能用同一个训练循环？</li></ol>
+        </div>
+        <footer class="lesson-foot"><button type="button" class="btn ghost" data-goto="sample"><span aria-hidden="true">←</span> 上一课</button><button type="button" class="btn ghost" data-goto="data">回到第 1 课，再看一遍 <span aria-hidden="true">↺</span></button></footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
